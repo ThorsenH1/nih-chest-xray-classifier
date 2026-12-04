@@ -1,11 +1,11 @@
-"""Reproduserbar evaluering av NIH Chest X-Ray-modellen.
+"""Reproducible evaluation of the NIH Chest X-Ray model.
 
-Kjør fra prosjektmappen:
-    python verify_model.py
+Run from the project folder:
+    python verify_model.py --data-dir ./data/chest_xray
 
-Standardverdiene bruker NIH-datasettet i D:/relevant_projects/chest_xray
-og best_model.pt i denne mappen. Programmet evaluerer utelukkende den
-offisielle holdt-utenfor-testlisten fra NIH og lagrer rapporter i audit_results.
+By default it reads the NIH dataset from ./data/chest_xray and best_model.pt
+from this folder. It evaluates only the official NIH held-out test list and
+writes reports to audit_results.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ from torch.utils.data import DataLoader, Dataset
 from torchvision import models, transforms
 
 
-DEFAULT_DATA_DIR = Path(r"D:\relevant_projects\chest_xray")
+DEFAULT_DATA_DIR = Path(__file__).parent / "data" / "chest_xray"
 DEFAULT_MODEL_PATH = Path(__file__).with_name("best_model.pt")
 DEFAULT_OUTPUT_DIR = Path(__file__).with_name("audit_results")
 
@@ -65,7 +65,7 @@ class NIHTestDataset(Dataset):
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Evaluer en bryst-røntgenmodell på NIH sitt offisielle testsett."
+        description="Evaluate a chest X-ray model on the official NIH test set."
     )
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
     parser.add_argument("--model", type=Path, default=DEFAULT_MODEL_PATH)
@@ -75,7 +75,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--cpu", action="store_true")
     parser.add_argument(
         "--smoke-test", type=int, metavar="N",
-        help="Kjør bare de første N testbildene for å kontrollere installasjonen.",
+        help="Run only the first N test images to check the installation.",
     )
     return parser.parse_args()
 
@@ -89,21 +89,21 @@ def validate_inputs(data_dir: Path, model_path: Path) -> tuple[Path, Path, Path]
     metadata = data_dir / "Data_Entry_2017.csv"
     test_list = data_dir / "test_list.txt"
     if not data_dir.is_dir():
-        fail(f"Fant ikke datamappen: {data_dir}")
+        fail(f"Data folder not found: {data_dir}")
     if not metadata.is_file() or not test_list.is_file():
-        fail("Fant ikke Data_Entry_2017.csv og test_list.txt i datamappen.")
+        fail("Data_Entry_2017.csv and test_list.txt were not found in the data folder.")
     if not model_path.is_file():
-        fail(f"Fant ikke modellfilen: {model_path}")
+        fail(f"Model file not found: {model_path}")
     return metadata, test_list, model_path
 
 
 def build_image_index(data_dir: Path) -> dict[str, Path]:
-    # NIH leverer hver bildedel med en ekstra undermappe kalt ``images``.
-    # Rekursivt søk gjør programmet robust for både den opprinnelige
-    # katalogstrukturen og eventuelle senere utpakkingsvarianter.
+    # NIH ships each image archive with an extra ``images`` subfolder.
+    # A recursive search handles both the original layout and other
+    # ways of extracting the archives.
     images = {path.name: path for path in data_dir.glob("images_*/**/*.png")}
     if len(images) < 100_000:
-        fail(f"Fant bare {len(images):,} PNG-filer. Det komplette NIH-datasettet forventes.")
+        fail(f"Found only {len(images):,} PNG files. The complete NIH dataset is required.")
     return images
 
 
@@ -113,17 +113,17 @@ def build_test_frame(metadata_path: Path, test_list_path: Path, image_paths: dic
     test = frame[frame["Image Index"].isin(listed)].copy()
     missing = sorted(set(test["Image Index"]) - set(image_paths))
     if missing:
-        fail(f"{len(missing):,} testbilder mangler. Første fil som mangler er {missing[0]}.")
+        fail(f"{len(missing):,} test images are missing. The first missing file is {missing[0]}.")
     if len(test) != len(listed):
-        fail("Testlisten og metadatafilen matcher ikke.")
+        fail("The test list and the metadata file do not match.")
     for label in CLASSES:
         test[label] = test["Finding Labels"].str.split("|").map(lambda labels: float(label in labels))
     return test
 
 
 def load_model(model_path: Path, device: torch.device) -> torch.nn.Module:
-    # Modellfilen inneholder vekter og enkle NumPy-metadata. Bare disse dataobjektene
-    # tillates ved lasting, slik at evalueringsfilen ikke laster vilkårlig kode.
+    # The checkpoint holds weights and simple NumPy metadata. Only these types
+    # are allowed when loading, so the file cannot execute arbitrary code.
     from numpy._core.multiarray import scalar
 
     torch.serialization.add_safe_globals([
@@ -134,9 +134,9 @@ def load_model(model_path: Path, device: torch.device) -> torch.nn.Module:
     checkpoint = torch.load(model_path, map_location=device, weights_only=True)
     state = checkpoint.get("model_state_dict")
     if not isinstance(state, dict) or state.get("fc.weight") is None:
-        fail("Modellfilen har ikke et gyldig ResNet50-checkpoint.")
+        fail("The model file is not a valid ResNet50 checkpoint.")
     if tuple(state["fc.weight"].shape) != (len(CLASSES), 2048):
-        fail("Modellens klassifiseringslag matcher ikke de 14 NIH-klassene.")
+        fail("The classifier layer does not match the 14 NIH classes.")
     model = models.resnet50(weights=None)
     model.fc = torch.nn.Linear(model.fc.in_features, len(CLASSES))
     model.load_state_dict(state)
@@ -198,9 +198,9 @@ def main() -> None:
     test = build_test_frame(metadata_path, test_list_path, image_paths)
     if args.smoke_test:
         test = test.head(args.smoke_test).copy()
-        print(f"Smoketest med {len(test)} bilder.")
+        print(f"Smoke test with {len(test)} images.")
     else:
-        print(f"Full evaluering med {len(test):,} holdt-utenfor-testbilder.")
+        print(f"Full evaluation on {len(test):,} held-out test images.")
 
     loader = DataLoader(
         NIHTestDataset(test, image_paths),
@@ -234,7 +234,7 @@ def main() -> None:
 
     print("\nFERDIG")
     print(f"Gjennomsnittlig AUROC: {summary['mean_auroc']}")
-    print(f"Resultater skrevet til: {args.output_dir}")
+    print(f"Results written to: {args.output_dir}")
 
 
 if __name__ == "__main__":

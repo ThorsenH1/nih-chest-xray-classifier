@@ -1,6 +1,6 @@
 {
-  "model": "D:\\b\u00e6rbar pc\\Portfolio\\nih-chest-xray-classifier-remote\\best_model.pt",
-  "data_dir": "D:\\relevant_projects\\chest_xray",
+  "model": "best_model.pt",
+  "data_dir": "data/chest_xray",
   "test_images": 25596,
   "device": "cuda",
   "elapsed_seconds": 1667.3,
