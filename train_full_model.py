@@ -1,7 +1,8 @@
-"""Tren og evaluer NIH Chest X-ray-modellen på en etterprøvbar måte.
+"""Train and evaluate the NIH Chest X-ray model reproducibly.
 
-Testlisten fra NIH brukes aldri i treningen. Den er den uavhengige sluttesten.
-Kjør via TREN_FULL_MODELL.bat fra denne mappen.
+The NIH test list is never used for training; it is the independent final test.
+Run from this folder:
+    python train_full_model.py --data-dir ./data/chest_xray
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ CLASSES = [
     "Pleural_Thickening", "Pneumonia", "Pneumothorax",
 ]
 ROOT = Path(__file__).parent
-DEFAULT_DATA = Path("D:/relevant_projects/chest_xray")
+DEFAULT_DATA = ROOT / "data" / "chest_xray"
 MEAN = [0.485, 0.456, 0.406]
 STD = [0.229, 0.224, 0.225]
 
@@ -53,7 +54,7 @@ class ChestDataset(Dataset):
 
 
 def arguments() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Full NIH-trening med separat sluttest.")
+    parser = argparse.ArgumentParser(description="Full NIH training with a separate final test.")
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA)
     parser.add_argument("--epochs", type=int, default=12)
     parser.add_argument("--batch-size", type=int, default=48)
@@ -88,7 +89,7 @@ def labelled_frame(data_dir: Path, paths: dict[str, Path]) -> pd.DataFrame:
         frame[disease] = frame["Finding Labels"].str.contains(disease, regex=False).astype(np.float32)
     frame = frame[frame["Image Index"].isin(paths)].copy()
     if len(frame) != 112120:
-        raise RuntimeError("Metadata og bildeindeks stemmer ikke overens.")
+        raise RuntimeError("Metadata and image index do not match.")
     return frame
 
 
@@ -96,7 +97,7 @@ def make_splits(frame: pd.DataFrame, data_dir: Path, seed: int) -> tuple[pd.Data
     train_val_names = set((data_dir / "train_val_list.txt").read_text().splitlines())
     test_names = set((data_dir / "test_list.txt").read_text().splitlines())
     if len(train_val_names) != 86524 or len(test_names) != 25596 or train_val_names & test_names:
-        raise RuntimeError("NIH-listene er ikke komplette eller overlapper.")
+        raise RuntimeError("The NIH split lists are incomplete or overlap.")
     train_val = frame[frame["Image Index"].isin(train_val_names)].copy()
     test = frame[frame["Image Index"].isin(test_names)].copy()
     patients = train_val["Patient ID"].drop_duplicates().to_numpy()
@@ -106,9 +107,9 @@ def make_splits(frame: pd.DataFrame, data_dir: Path, seed: int) -> tuple[pd.Data
     validation = train_val[train_val["Patient ID"].isin(validation_patients)].copy()
     train = train_val[~train_val["Patient ID"].isin(validation_patients)].copy()
     if set(train["Patient ID"]) & set(validation["Patient ID"]):
-        raise RuntimeError("Pasientoverlapp mellom trening og validering.")
+        raise RuntimeError("Patient overlap between training and validation.")
     if set(train["Patient ID"]) & set(test["Patient ID"]):
-        raise RuntimeError("Pasientoverlapp mellom trening og sluttest.")
+        raise RuntimeError("Patient overlap between training and final test.")
     return train, validation, test
 
 
@@ -119,12 +120,12 @@ def load_initial_model(path: Path, device: torch.device) -> nn.Module:
         torch.serialization.add_safe_globals([np.dtype, np._core.multiarray.scalar, type(np.dtype(np.float64))])
         checkpoint = torch.load(path, map_location="cpu", weights_only=True)
         model.load_state_dict(checkpoint["model_state_dict"])
-        print(f"Fortsetter fra {path.name}, epoke {checkpoint.get('epoch', 'ukjent')}.")
+        print(f"Resuming from {path.name}, epoch {checkpoint.get('epoch', 'unknown')}.")
     else:
         weights = models.ResNet50_Weights.IMAGENET1K_V2
         model = models.resnet50(weights=weights)
         model.fc = nn.Linear(model.fc.in_features, len(CLASSES))
-        print("Starter fra ImageNet-vekter.")
+        print("Starting from ImageNet weights.")
     return model.to(device)
 
 
@@ -171,7 +172,7 @@ def save_checkpoint(path: Path, model: nn.Module, epoch: int, val_rows: list[dic
 def main() -> None:
     args = arguments()
     if args.epochs < 1:
-        raise ValueError("Antall epoker må være minst 1.")
+        raise ValueError("Number of epochs must be at least 1.")
     seed_everything(args.seed)
     device = torch.device("cpu" if args.cpu or not torch.cuda.is_available() else "cuda")
     args.run_dir.mkdir(parents=True, exist_ok=True)

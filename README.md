@@ -10,6 +10,8 @@
 
 **End-to-end deep learning pipeline for multi-label classification of 14 thoracic diseases from chest radiographs.**
 
+> This was my first chest X-ray model (ResNet50 baseline, 0.795 mean AUC). The follow-up project [chest-xray14-ml](https://github.com/ThorsenH1/chest-xray14-ml) reaches 0.835 macro AUROC on the same official NIH test set.
+
 [Overview](#overview) · [Results](#results) · [Quick Start](#quick-start) · [Run Locally](#run-locally) · [Project Structure](#project-structure) · [Architecture](#architecture) · [References](#references)
 
 </div>
@@ -97,7 +99,7 @@ This project implements a complete deep learning pipeline trained on the **NIH C
 
 1. Open the notebook in Colab:
 
-   [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ThorsenH1/nih-chest-xray-classifier/blob/main/notebooks/nih_chest_xray_classifier.ipynb)
+   [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ThorsenH1/nih-chest-xray-classifier/blob/main/nih_chest_xray_portfolio.ipynb)
 
 2. Set runtime to **T4 GPU**: `Runtime → Change runtime type → T4 GPU`
 
@@ -152,17 +154,9 @@ Or install everything at once:
 pip install -r requirements.txt
 ```
 
-### 3. Download the pretrained model
+### 3. Get the pretrained model
 
-Download `best_model.pt` from the [Releases](https://github.com/ThorsenH1/nih-chest-xray-classifier/releases) page
-and place it in the project root, or download directly:
-
-```bash
-# Using curl
-curl -L -o best_model.pt https://github.com/ThorsenH1/nih-chest-xray-classifier/releases/download/v1.0/best_model.pt
-```
-
-> Alternatively, the model is available on [Hugging Face](https://huggingface.co/ThorsenH1/nih-chest-xray-resnet50) if you prefer.
+The trained weights (`best_model.pt`, ~94 MB) are included in the repository root, so cloning is enough. To use a copy stored elsewhere, pass `--model /path/to/best_model.pt`.
 
 ### 4. Launch the demo
 
@@ -194,23 +188,24 @@ python app.py --cpu
 ```
 nih-chest-xray-classifier/
 │
-├── notebooks/
-│   └── nih_chest_xray_classifier.ipynb   # Complete training pipeline (Colab)
-│
-├── src/
-│   ├── dataset.py                         # ChestXrayDataset — PyTorch Dataset class
-│   └── model.py                           # build_model() — ResNet50 factory function
+├── nih_chest_xray_portfolio.ipynb   # Complete training pipeline (Colab)
+├── train_full_model.py              # Local training script with patient-level split checks
+├── verify_model.py                  # Evaluates best_model.pt on the official NIH test list
+├── create_portfolio_examples.py     # Saves example predictions with Grad-CAM
+├── app.py                           # Gradio demo — local inference
+├── best_model.pt                    # Pretrained model weights (~94 MB)
 │
 ├── results/
-│   ├── test_results.csv                   # AUC per disease on test set
-│   ├── roc_curves.png                     # ROC curves for selected diseases
-│   ├── training_history.png               # Loss and AUC over training epochs
-│   └── class_distribution.png            # Label prevalence and multi-label stats
+│   ├── test_results.csv             # AUC per disease on test set
+│   ├── roc_curves.png               # ROC curves for selected diseases
+│   ├── training_history.png         # Loss and AUC over training epochs
+│   └── showcase_predictions.png     # Example predictions
 │
-├── app.py                                 # Gradio demo — local inference
-├── best_model.pt                          # Pretrained model weights (~94 MB)
+├── audit_results/
+│   ├── summary.json                 # Mean AUROC, AP, Brier score and ECE
+│   └── per_disease_metrics.csv      # Metrics for each of the 14 classes
+│
 ├── requirements.txt
-├── .gitignore
 └── README.md
 ```
 
@@ -309,11 +304,24 @@ This is clinically meaningful: if the model predicts Effusion and the heatmap hi
 
 ## Reproducing the Results
 
-1. Set up Kaggle credentials (see [Quick Start](#quick-start))
-2. Open `notebooks/nih_chest_xray_classifier.ipynb` in Google Colab with T4 GPU
-3. Run all cells
+**In Colab:** set up Kaggle credentials (see [Quick Start](#quick-start)), open `nih_chest_xray_portfolio.ipynb` with a T4 GPU and run all cells. Expected result after 3 epochs: mean test AUC ≈ 0.795.
 
-Expected results after 3 epochs on a T4 GPU: mean test AUC ≈ 0.795 (this run).
+**Locally:** download the [NIH Chest X-ray dataset](https://nihcc.app.box.com/v/ChestXray-NIHCC) (all 12 image archives plus `Data_Entry_2017.csv`, `train_val_list.txt`, `test_list.txt` and `BBox_List_2017.csv`) and extract it to `./data/chest_xray`. Then:
+
+```bash
+# Check the installation on 50 test images
+python verify_model.py --data-dir ./data/chest_xray --smoke-test 50
+
+# Full evaluation on all 25,596 official test images (writes to audit_results/)
+python verify_model.py --data-dir ./data/chest_xray
+
+# Optional: retrain (the NIH test list is never used for training)
+python train_full_model.py --data-dir ./data/chest_xray
+```
+
+### Evaluation audit
+
+The full evaluation on the 25,596 official held-out test images gave a mean AUROC of **0.795** and a mean average precision of 0.256. Calibration is weak (mean ECE 0.316), and a fixed 0.5 threshold gives low precision for several findings. The model ranks images reasonably well but is not calibrated for clinical use. See `audit_results/` for per-class numbers.
 
 To improve results further:
 - Increase epochs to 10–15

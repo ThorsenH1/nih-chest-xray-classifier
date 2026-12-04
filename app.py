@@ -1,12 +1,12 @@
 """
 NIH Chest X-Ray Classifier — Local Inference App
 =================================================
-Laster inn den trente ResNet50-modellen og kjører en Gradio-demo lokalt.
+Loads the trained ResNet50 model and runs a local Gradio demo.
 
-Bruk:
+Usage:
     python app.py
 
-Åpner automatisk http://localhost:7860 i nettleseren.
+Opens http://localhost:7860 in the browser.
 """
 
 import torch
@@ -31,20 +31,20 @@ DISEASE_LABELS = [
 ]
 
 DISEASE_INFO = {
-    "Atelectasis"       : {"no": "Atelektase",        "what": "Partial or complete collapse of lung tissue.", "looks": "Increased density in part of the lung, often with structural displacement.", "where": "Most common in lower lobes, particularly posterior and right-sided."},
-    "Cardiomegaly"      : {"no": "Kardiomegali",      "what": "Enlarged heart due to heart failure, hypertension, or valve disease.", "looks": "Heart width exceeds 50% of the inner chest width (cardiothoracic ratio > 0.5).", "where": "Central chest — the heart occupies more space than normal."},
-    "Consolidation"     : {"no": "Konsolidering",     "what": "Air replaced by fluid, pus, or blood. Common in bacterial pneumonia.", "looks": "Dense white area. May show 'air bronchogram' (dark branching lines through white area).", "where": "Can affect a segment, a lobe, or an entire lung."},
-    "Edema"             : {"no": "Lungeødem",          "what": "Fluid leaking into lung tissue. Usually a sign of heart failure.", "looks": "Uniform haziness — 'butterfly pattern' around the lung root.", "where": "Symmetric, starts centrally and spreads outward."},
-    "Effusion"          : {"no": "Pleural effusjon",   "what": "Fluid accumulation in the pleural space.", "looks": "Gray/white opacity in lower chest with smooth upper border that follows gravity.", "where": "Lower chest, most often along the sides."},
-    "Emphysema"         : {"no": "Emfysem",            "what": "Destruction of air sacs — lungs become hyperinflated. Most common cause: smoking.", "looks": "Dark, overinflated lungs. Flattened diaphragm. Sparse vascular markings.", "where": "Upper lobes affected first."},
-    "Fibrosis"          : {"no": "Lungefibrose",       "what": "Scar tissue replacing normal lung parenchyma.", "looks": "Reticular (net-like) irregular lines. Reduced lung volume.", "where": "Typically lower and peripheral lung zones."},
-    "Hernia"            : {"no": "Hernie",             "what": "Abdominal organs herniated through the diaphragm into the chest.", "looks": "Unusual structures in the chest — may resemble bowel loops above the diaphragm.", "where": "Usually left-sided or midline."},
-    "Infiltration"      : {"no": "Infiltrat",          "what": "Non-specific: inflammation, fluid, or blood partially fills lung tissue.", "looks": "Hazy, cloud-like opacities. Less dense than consolidation.", "where": "Variable — can affect any part of the lung."},
-    "Mass"              : {"no": "Masse",               "what": "A discrete opacity > 3 cm. Always requires malignancy workup.", "looks": "Well-defined, round or lobulated area. Spiculated edges suggest malignancy.", "where": "Can occur anywhere in the lung."},
-    "Nodule"            : {"no": "Nodule",              "what": "A discrete opacity ≤ 3 cm. May be benign (granuloma) or malignant.", "looks": "Small, round, well-defined white dot.", "where": "Can occur anywhere."},
-    "Pleural_Thickening": {"no": "Pleural fortykning", "what": "Thickened pleural membranes — often post-inflammatory.", "looks": "White line along the chest wall, smoother than effusion.", "where": "Along the edge of the lung against the chest wall."},
-    "Pneumonia"         : {"no": "Lungebetennelse",    "what": "Lung infection — bacterial, viral, or fungal.", "looks": "Consolidation or infiltrates — white opacities, often with air bronchogram.", "where": "Lower lobes most commonly affected."},
-    "Pneumothorax"      : {"no": "Pneumothorax",       "what": "Air in the pleural space causing lung collapse.", "looks": "Sharp line (visceral pleura) parallel to the chest wall. No lung markings beyond this line.", "where": "Apex of the lung."},
+    "Atelectasis"       : {"name": "Atelectasis",        "what": "Partial or complete collapse of lung tissue.", "looks": "Increased density in part of the lung, often with structural displacement.", "where": "Most common in lower lobes, particularly posterior and right-sided."},
+    "Cardiomegaly"      : {"name": "Cardiomegaly",      "what": "Enlarged heart due to heart failure, hypertension, or valve disease.", "looks": "Heart width exceeds 50% of the inner chest width (cardiothoracic ratio > 0.5).", "where": "Central chest — the heart occupies more space than normal."},
+    "Consolidation"     : {"name": "Consolidation",     "what": "Air replaced by fluid, pus, or blood. Common in bacterial pneumonia.", "looks": "Dense white area. May show 'air bronchogram' (dark branching lines through white area).", "where": "Can affect a segment, a lobe, or an entire lung."},
+    "Edema"             : {"name": "Edema",          "what": "Fluid leaking into lung tissue. Usually a sign of heart failure.", "looks": "Uniform haziness — 'butterfly pattern' around the lung root.", "where": "Symmetric, starts centrally and spreads outward."},
+    "Effusion"          : {"name": "Effusion",   "what": "Fluid accumulation in the pleural space.", "looks": "Gray/white opacity in lower chest with smooth upper border that follows gravity.", "where": "Lower chest, most often along the sides."},
+    "Emphysema"         : {"name": "Emphysema",            "what": "Destruction of air sacs — lungs become hyperinflated. Most common cause: smoking.", "looks": "Dark, overinflated lungs. Flattened diaphragm. Sparse vascular markings.", "where": "Upper lobes affected first."},
+    "Fibrosis"          : {"name": "Fibrosis",       "what": "Scar tissue replacing normal lung parenchyma.", "looks": "Reticular (net-like) irregular lines. Reduced lung volume.", "where": "Typically lower and peripheral lung zones."},
+    "Hernia"            : {"name": "Hernia",             "what": "Abdominal organs herniated through the diaphragm into the chest.", "looks": "Unusual structures in the chest — may resemble bowel loops above the diaphragm.", "where": "Usually left-sided or midline."},
+    "Infiltration"      : {"name": "Infiltration",          "what": "Non-specific: inflammation, fluid, or blood partially fills lung tissue.", "looks": "Hazy, cloud-like opacities. Less dense than consolidation.", "where": "Variable — can affect any part of the lung."},
+    "Mass"              : {"name": "Mass",               "what": "A discrete opacity > 3 cm. Always requires malignancy workup.", "looks": "Well-defined, round or lobulated area. Spiculated edges suggest malignancy.", "where": "Can occur anywhere in the lung."},
+    "Nodule"            : {"name": "Nodule",              "what": "A discrete opacity ≤ 3 cm. May be benign (granuloma) or malignant.", "looks": "Small, round, well-defined white dot.", "where": "Can occur anywhere."},
+    "Pleural_Thickening": {"name": "Pleural Thickening", "what": "Thickened pleural membranes — often post-inflammatory.", "looks": "White line along the chest wall, smoother than effusion.", "where": "Along the edge of the lung against the chest wall."},
+    "Pneumonia"         : {"name": "Pneumonia",    "what": "Lung infection — bacterial, viral, or fungal.", "looks": "Consolidation or infiltrates — white opacities, often with air bronchogram.", "where": "Lower lobes most commonly affected."},
+    "Pneumothorax"      : {"name": "Pneumothorax",       "what": "Air in the pleural space causing lung collapse.", "looks": "Sharp line (visceral pleura) parallel to the chest wall. No lung markings beyond this line.", "where": "Apex of the lung."},
 }
 
 CONFIDENCE_LEVELS = [
@@ -62,19 +62,19 @@ IMAGENET_STD  = [0.229, 0.224, 0.225]
 # ── Modell-lasting ────────────────────────────────────────────────────────────
 
 def load_model(checkpoint_path: str, device: torch.device) -> torch.nn.Module:
-    """Last inn ResNet50-modellen fra checkpoint-fil."""
+    """Load the ResNet50 model from a checkpoint file."""
     if not os.path.exists(checkpoint_path):
         raise FileNotFoundError(
-            f"Fant ikke modell-filen: {checkpoint_path}\n"
-            f"Last ned best_model.pt fra Google Drive og oppgi stien med --model"
+            f"Model file not found: {checkpoint_path}\n"
+            f"Clone the repository with best_model.pt or pass its path with --model"
         )
 
-    print(f"Laster modell fra: {checkpoint_path}")
+    print(f"Loading model from: {checkpoint_path}")
     model = models.resnet50(weights=None)
     model.fc = torch.nn.Linear(model.fc.in_features, len(DISEASE_LABELS))
 
-    # Checkpointet inneholder vekter og enkle NumPy-metadata. Vi tillater bare
-    # disse datatypene og unngår vilkårlig kode ved lasting.
+    # The checkpoint holds weights and simple NumPy metadata. Only these types
+    # are allowed, so loading cannot execute arbitrary code.
     from numpy._core.multiarray import scalar
 
     torch.serialization.add_safe_globals([
@@ -99,15 +99,15 @@ class GradCAM:
     """
     Gradient-weighted Class Activation Mapping.
 
-    Viser hvilke piksler i bildet som påvirket prediksjonen mest.
-    Kjøres på det siste konvlusjonslaget i ResNet50 (layer4[-1]).
-    Rødt = høy aktivasjon, blått = lav aktivasjon.
+    Shows which pixels influenced the prediction most.
+    Runs on the last convolutional block of ResNet50 (layer4[-1]).
+    Red = high activation, blue = low activation.
     """
     def __init__(self, model: torch.nn.Module):
         self.model       = model
         self.activations = None
         self.gradients   = None
-        # Hekt på det siste residual-blokket
+        # Hook the last residual block
         model.layer4[-1].register_forward_hook(
             lambda m, i, o: setattr(self, "activations", o.detach()))
         model.layer4[-1].register_full_backward_hook(
@@ -118,7 +118,7 @@ class GradCAM:
         output = self.model(tensor)
         output[0, class_idx].backward()
 
-        # Vekt aktivasjonskart med gjennomsnittsgradient (global average pooling)
+        # Weight activation maps by the mean gradient (global average pooling)
         weights = self.gradients.mean(dim=(2, 3), keepdim=True)
         cam     = F.relu((weights * self.activations).sum(dim=1, keepdim=True))
         cam     = F.interpolate(cam, size=(IMG_SIZE, IMG_SIZE),
@@ -146,7 +146,7 @@ eval_transform = transforms.Compose([
 ])
 
 
-# ── Prediksjon og forklaring ──────────────────────────────────────────────────
+# ── Prediction and explanation ──────────────────────────────────────────────────
 
 def get_confidence(prob: float):
     for threshold, label, desc in CONFIDENCE_LEVELS:
@@ -157,9 +157,9 @@ def get_confidence(prob: float):
 
 def predict_and_explain(image: Image.Image, model: torch.nn.Module,
                         gradcam: GradCAM, device: torch.device):
-    """Kjør prediksjon + GradCAM på ett bilde. Returnerer (figur, markdown-tekst)."""
+    """Run prediction + Grad-CAM on one image. Returns (figure, markdown text)."""
     if image is None:
-        return None, "Last opp et røntgenbilde for å starte."
+        return None, "Upload a chest X-ray to start."
 
     img_resized = image.convert("RGB").resize((IMG_SIZE, IMG_SIZE))
     tensor      = eval_transform(img_resized).unsqueeze(0).to(device)
@@ -190,7 +190,7 @@ def predict_and_explain(image: Image.Image, model: torch.nn.Module,
     ax_orig.axis("off")
 
     if heatmap_img:
-        top_name = DISEASE_INFO[DISEASE_LABELS[positive_idx[0]]]["no"]
+        top_name = DISEASE_INFO[DISEASE_LABELS[positive_idx[0]]]["name"]
         ax_heat.imshow(heatmap_img)
         ax_heat.set_title(f"GradCAM: {top_name}\n(red = high activation)",
                           color="#ff9f43", fontsize=9, pad=4)
@@ -210,7 +210,7 @@ def predict_and_explain(image: Image.Image, model: torch.nn.Module,
         elif p >= 0.35: bar_colors.append("#f1c40f")
         else:           bar_colors.append("#2c3e50")
 
-    bar_labels = [DISEASE_INFO[DISEASE_LABELS[i]]["no"] for i in sorted_idx[:8]]
+    bar_labels = [DISEASE_INFO[DISEASE_LABELS[i]]["name"] for i in sorted_idx[:8]]
     bar_vals   = [probs[i] for i in sorted_idx[:8]]
     bars = ax_bar.barh(bar_labels[::-1], bar_vals[::-1], color=bar_colors[::-1], height=0.6)
     ax_bar.set_xlim(0, 1)
@@ -246,7 +246,7 @@ def predict_and_explain(image: Image.Image, model: torch.nn.Module,
         top_d      = DISEASE_LABELS[positive_idx[0]]
         info       = DISEASE_INFO[top_d]
         c_lbl, c_desc = get_confidence(probs[positive_idx[0]])
-        title_txt  = f"{c_lbl}\n{info['no'].upper()}"
+        title_txt  = f"{c_lbl}\n{info['name'].upper()}"
         title_col  = "#e74c3c" if probs[positive_idx[0]] >= 0.50 else "#f1c40f"
         body_txt   = (
             f"WHAT IS IT?\n{info['what']}\n\n"
@@ -258,7 +258,7 @@ def predict_and_explain(image: Image.Image, model: torch.nn.Module,
             body_txt += "\n\nOTHER FINDINGS ABOVE 35%:"
             for i in positive_idx[1:4]:
                 d = DISEASE_LABELS[i]
-                body_txt += f"\n • {DISEASE_INFO[d]['no']}: {probs[i]:.0%}"
+                body_txt += f"\n • {DISEASE_INFO[d]['name']}: {probs[i]:.0%}"
 
     ax_text.text(0.05, 0.97, title_txt, transform=ax_text.transAxes,
                  color=title_col, fontsize=12, fontweight="bold", va="top")
@@ -290,7 +290,7 @@ def predict_and_explain(image: Image.Image, model: torch.nn.Module,
         for i in positive_idx[:5]:
             d = DISEASE_LABELS[i]
             c_lbl, _ = get_confidence(probs[i])
-            lines.append(f"**{DISEASE_INFO[d]['no']}** — {probs[i]:.0%}  {c_lbl}")
+            lines.append(f"**{DISEASE_INFO[d]['name']}** — {probs[i]:.0%}  {c_lbl}")
             lines.append(f"> {DISEASE_INFO[d]['what']}\n")
         lines.append("---\n*⚠️ For educational purposes only — not for clinical diagnosis.*")
         md_out = "\n".join(lines)
@@ -338,26 +338,26 @@ def main():
     parser = argparse.ArgumentParser(description="NIH Chest X-Ray Classifier — Local Demo")
     parser.add_argument(
         "--model", type=str, default="best_model.pt",
-        help="Sti til best_model.pt (default: ./best_model.pt)"
+        help="Path to best_model.pt (default: ./best_model.pt)"
     )
     parser.add_argument(
         "--port", type=int, default=7860,
-        help="Port å kjøre Gradio på (default: 7860)"
+        help="Port for Gradio (default: 7860)"
     )
     parser.add_argument(
         "--cpu", action="store_true",
-        help="Tving CPU-modus selv om GPU er tilgjengelig"
+        help="Force CPU mode even if a GPU is available"
     )
     args = parser.parse_args()
 
     device = torch.device("cpu" if args.cpu or not torch.cuda.is_available() else "cuda")
-    print(f"Kjører på: {device}")
+    print(f"Running on: {device}")
 
     model   = load_model(args.model, device)
     gradcam = GradCAM(model)
     demo    = build_ui(model, gradcam, device)
 
-    print(f"\nStarter demo på http://localhost:{args.port}")
+    print(f"\nStarting demo at http://localhost:{args.port}")
     demo.launch(server_port=args.port, inbrowser=True)
 
 

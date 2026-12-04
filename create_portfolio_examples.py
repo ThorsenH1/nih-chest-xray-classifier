@@ -1,13 +1,15 @@
-"""Lag etterprøvbare, lagrede modellresultater til porteføljen.
+"""Create reproducible, saved example predictions.
 
-Velger fem bilder fra NIH sin offisielle holdt-utenfor-testliste, kjører hvert
-bilde gjennom det lokale kontrollpunktet og lagrer originalbilde, Grad-CAM og
-modellskårer. Skriptet bruker CPU for ikke å forstyrre en aktiv treningsrunde.
+Picks five images from the official NIH held-out test list, runs each image
+through the trained checkpoint and saves the original image, Grad-CAM and
+model scores. Runs on CPU so it does not interfere with an active training run.
+Set NIH_DATA_DIR to point at the dataset (default: ./data/chest_xray).
 """
 
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -19,7 +21,7 @@ from torchvision import models, transforms
 
 
 ROOT = Path(__file__).parent
-DATA = Path(r"D:\relevant_projects\chest_xray")
+DATA = Path(os.environ.get("NIH_DATA_DIR", ROOT / "data" / "chest_xray"))
 OUTPUT = ROOT.parent / "xray-examples"
 MODEL_PATH = ROOT / "best_model.pt"
 CLASSES = [
@@ -27,8 +29,8 @@ CLASSES = [
     "Emphysema", "Fibrosis", "Hernia", "Infiltration", "Mass", "Nodule",
     "Pleural_Thickening", "Pneumonia", "Pneumothorax",
 ]
-# Disse klassene har NIH sine faktiske boksannotasjoner, slik at porteføljen kan
-# vise testsettets fasit uten å late som Grad-CAM er en medisinsk avgrensning.
+# These classes have real NIH bounding-box annotations, so the examples can show
+# the test-set ground truth without pretending Grad-CAM is a medical outline.
 SAMPLES = [
     ("cardiomegaly", "Cardiomegaly", "Cardiomegaly"),
     ("effusion", "Effusion", "Effusion"),
@@ -93,7 +95,7 @@ def overlay(image: Image.Image, heatmap: np.ndarray) -> Image.Image:
 
 
 def draw_ground_truth(image: Image.Image, box: tuple[float, float, float, float]) -> Image.Image:
-    """Tegn NIH sin avgrensning og pil på originalbildet, uten modellinformasjon."""
+    """Draw the NIH box and an arrow on the original image, without model output."""
     resized = image.convert("RGB").resize((224, 224))
     scale_x = 224 / image.width
     scale_y = 224 / image.height
@@ -126,15 +128,15 @@ def main() -> None:
     output: dict[str, object] = {"model": "best_model.pt", "device": "cpu", "examples": {}}
 
     for key, label, annotation_label in SAMPLES:
-        # Velg blant holdt-utenfor bilder med NIH-boks og ta det sterkeste
-        # modelltreffet fra et begrenset, deterministisk utvalg. Dette er en
-        # demonstrasjon av arbeidsflyten, mens totalresultatet står separat.
+        # Pick held-out images with an NIH box and take the strongest model hit
+        # from a small, deterministic sample. This demonstrates the workflow;
+        # the aggregate result is reported separately.
         candidates = boxes[
             (boxes["Finding Label"].eq(annotation_label))
             & (boxes["Image Index"].isin(test_names))
         ].sort_values("Image Index").head(25)
         if candidates.empty:
-            raise RuntimeError(f"Fant ingen testannotasjoner for {annotation_label}.")
+            raise RuntimeError(f"No test annotations found for {annotation_label}.")
         target_index = CLASSES.index(label)
         best: tuple[float, pd.Series, Image.Image, np.ndarray] | None = None
         for _, candidate in candidates.iterrows():
@@ -168,7 +170,7 @@ def main() -> None:
         print(f"Laget {key}: {row['Image Index']}")
 
     (OUTPUT / "predictions.json").write_text(json.dumps(output, indent=2), encoding="utf-8")
-    print(f"Ferdig. Resultater er lagret i {OUTPUT}")
+    print(f"Done. Results saved to {OUTPUT}")
 
 
 if __name__ == "__main__":
